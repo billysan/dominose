@@ -2,15 +2,27 @@ class Domino {
     constructor(left, right) {
         this.left = left;
         this.right = right;
-        this.rotation = 0; // 0 = normal, 1 = rotated 180°
+        this.rotation = 0; // 0 = horizontal (left|right), 1 = vertical (left on top), 2 = horizontal (right|left), 3 = vertical (right on top)
     }
 
     rotate() {
-        this.rotation = (this.rotation + 1) % 2;
+        this.rotation = (this.rotation + 1) % 4;
     }
 
     getValues() {
-        return this.rotation === 0 ? [this.left, this.right] : [this.right, this.left];
+        // Return [first, second] based on rotation
+        switch (this.rotation) {
+            case 0: return [this.left, this.right];   // horizontal: left|right
+            case 1: return [this.left, this.right];   // vertical: left on top, right on bottom
+            case 2: return [this.right, this.left];   // horizontal: right|left (flipped)
+            case 3: return [this.right, this.left];   // vertical: right on top, left on bottom
+            default: return [this.left, this.right];
+        }
+    }
+
+    getOrientation() {
+        // Return whether this domino should be placed horizontally or vertically
+        return (this.rotation === 0 || this.rotation === 2) ? 'horizontal' : 'vertical';
     }
 
     clone() {
@@ -390,14 +402,17 @@ class PipsGame {
 
         this.dominoes.forEach((domino, index) => {
             if (!this.isDominoPlaced(domino)) {
-                const dominoElement = this.createDominoElement(domino, false, 'horizontal');
+                const dominoElement = this.createDominoElement(domino, false);
                 dominoElement.dataset.dominoIndex = index;
                 dominoesContainer.appendChild(dominoElement);
             }
         });
     }
 
-    createDominoElement(domino, isPlaced, orientation = 'horizontal') {
+    createDominoElement(domino, isPlaced, forceOrientation = null) {
+        // Use the domino's current orientation unless overridden
+        const orientation = forceOrientation || domino.getOrientation();
+
         const dominoDiv = document.createElement('div');
         dominoDiv.className = `domino ${orientation}`;
 
@@ -499,16 +514,22 @@ class PipsGame {
         } else if (this.selectedDomino !== null) {
             // Place selected domino in slot
             const domino = this.dominoes[this.selectedDomino];
-            slot.domino = domino;
-            this.selectedDomino = null;
 
-            // Remove selection
-            document.querySelectorAll('.domino.selected').forEach(el => el.classList.remove('selected'));
+            // Check if domino orientation matches slot orientation
+            if (domino.getOrientation() === slot.orientation) {
+                slot.domino = domino;
+                this.selectedDomino = null;
 
-            this.renderBoard();
-            this.renderDominoes();
-            this.updateStatus();
-            this.checkWinCondition();
+                // Remove selection
+                document.querySelectorAll('.domino.selected').forEach(el => el.classList.remove('selected'));
+
+                this.renderBoard();
+                this.renderDominoes();
+                this.updateStatus();
+                this.checkWinCondition();
+            } else {
+                this.updateStatus(`❌ Domino orientation doesn't match slot! Rotate the domino to ${slot.orientation}.`);
+            }
         }
     }
 
@@ -677,9 +698,15 @@ class PipsGame {
 
             const domino = this.dominoes[dominoIndex];
 
-            // Try both rotations
-            for (let rotation = 0; rotation < 2; rotation++) {
+            // Try all 4 rotations, but only ones that match the slot orientation
+            for (let rotation = 0; rotation < 4; rotation++) {
                 domino.rotation = rotation;
+
+                // Check if this rotation matches the slot's required orientation
+                if (domino.getOrientation() !== slot.orientation) {
+                    continue;
+                }
+
                 assignments[slotIndex] = dominoIndex;
                 usedDominoes.add(dominoIndex);
 
