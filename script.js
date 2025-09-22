@@ -7,6 +7,7 @@ class Domino {
 
     rotate() {
         this.rotation = (this.rotation + 1) % 4;
+        this.hasBeenRotated = true;
     }
 
     getValues() {
@@ -63,7 +64,12 @@ class PipsGame {
             for (let i = 0; i < numDominoes; i++) {
                 const left = Math.floor(Math.random() * 6) + 1;
                 const right = Math.floor(Math.random() * 6) + 1;
-                this.dominoes.push(new Domino(left, right));
+                const domino = new Domino(left, right);
+                // Start all dominoes at rotation 0
+                domino.rotation = 0;
+                // Track if this is the initial state for display purposes
+                domino.hasBeenRotated = false;
+                this.dominoes.push(domino);
             }
 
             // Generate random board layout
@@ -407,7 +413,15 @@ class PipsGame {
 
         this.dominoes.forEach((domino, index) => {
             if (!this.isDominoPlaced(domino)) {
-                const dominoElement = this.createDominoElement(domino, false);
+                // If the domino hasn't been rotated yet, display it vertically to hide the solution
+                let displayOrientation;
+                if (!domino.hasBeenRotated) {
+                    displayOrientation = 'vertical';
+                } else {
+                    displayOrientation = null; // Use domino's actual orientation
+                }
+
+                const dominoElement = this.createDominoElement(domino, false, displayOrientation);
                 dominoElement.dataset.dominoIndex = index;
                 dominoesContainer.appendChild(dominoElement);
             }
@@ -543,7 +557,10 @@ class PipsGame {
 
     resetGame() {
         this.board.slots.forEach(slot => slot.domino = null);
-        this.dominoes.forEach(domino => domino.rotation = 0);
+        this.dominoes.forEach(domino => {
+            domino.rotation = 0;
+            domino.hasBeenRotated = false;
+        });
         this.selectedDomino = null;
 
         this.renderBoard();
