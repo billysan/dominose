@@ -43,6 +43,8 @@ class PipsGame {
         };
         this.selectedDomino = null;
         this.selectedSlot = null;
+        this.draggedDomino = null;
+        this.isDragging = false;
 
         this.generateNewPuzzle();
         this.init();
@@ -270,8 +272,8 @@ class PipsGame {
         // Create dynamic grid
         const grid = document.createElement('div');
         grid.className = 'board-grid';
-        grid.style.gridTemplateColumns = `repeat(${this.board.gridWidth}, 80px)`;
-        grid.style.gridTemplateRows = `repeat(${this.board.gridHeight}, 80px)`;
+        grid.style.gridTemplateColumns = `repeat(${this.board.gridWidth}, 120px)`;
+        grid.style.gridTemplateRows = `repeat(${this.board.gridHeight}, 120px)`;
 
         // Create empty cells for the entire grid
         for (let y = 0; y < this.board.gridHeight; y++) {
@@ -315,6 +317,9 @@ class PipsGame {
 
         slotDiv.appendChild(firstHalf);
         slotDiv.appendChild(secondHalf);
+
+        // Add drop listeners for drag and drop
+        this.addDropListeners(slotDiv);
 
         // Add domino if present
         if (slot.domino) {
@@ -430,6 +435,9 @@ class PipsGame {
 
         if (!isPlaced) {
             dominoDiv.classList.add('clickable');
+            // Make dominoes draggable
+            dominoDiv.draggable = true;
+            this.addDragListeners(dominoDiv);
         }
 
         return dominoDiv;
@@ -458,10 +466,10 @@ class PipsGame {
     }
 
     setupEventListeners() {
-        // Domino click to rotate
+        // Domino click to rotate (only if not dragging)
         document.getElementById('dominoes').addEventListener('click', (e) => {
             const dominoElement = e.target.closest('.domino');
-            if (dominoElement && dominoElement.classList.contains('clickable')) {
+            if (dominoElement && dominoElement.classList.contains('clickable') && !this.isDragging) {
                 const index = parseInt(dominoElement.dataset.dominoIndex);
                 this.dominoes[index].rotate();
                 this.renderDominoes();
@@ -674,6 +682,91 @@ class PipsGame {
                 half.classList.remove('condition-failed', 'condition-met');
             });
         }, 3000);
+    }
+
+    addDragListeners(dominoElement) {
+        dominoElement.addEventListener('dragstart', (e) => {
+            const dominoIndex = parseInt(dominoElement.dataset.dominoIndex);
+            e.dataTransfer.setData('text/plain', dominoIndex.toString());
+            dominoElement.classList.add('dragging');
+
+            // Store the dragged domino index and set dragging state
+            this.draggedDomino = dominoIndex;
+            this.isDragging = true;
+
+            // Add drag image effect
+            e.dataTransfer.effectAllowed = 'move';
+        });
+
+        dominoElement.addEventListener('dragend', (e) => {
+            dominoElement.classList.remove('dragging');
+            this.draggedDomino = null;
+            this.isDragging = false;
+
+            // Remove drop zone highlights
+            document.querySelectorAll('.slot').forEach(slot => {
+                slot.classList.remove('drop-zone-valid', 'drop-zone-invalid');
+            });
+        });
+    }
+
+    addDropListeners(slotElement) {
+        slotElement.addEventListener('dragover', (e) => {
+            e.preventDefault(); // Allow drop
+
+            if (this.draggedDomino !== null) {
+                const domino = this.dominoes[this.draggedDomino];
+                const slotId = parseInt(slotElement.dataset.slotId);
+                const slot = this.board.slots[slotId];
+
+                // Check if domino can be placed here
+                if (slot.domino === null && domino.getOrientation() === slot.orientation) {
+                    slotElement.classList.add('drop-zone-valid');
+                    slotElement.classList.remove('drop-zone-invalid');
+                } else {
+                    slotElement.classList.add('drop-zone-invalid');
+                    slotElement.classList.remove('drop-zone-valid');
+                }
+            }
+        });
+
+        slotElement.addEventListener('dragleave', (e) => {
+            slotElement.classList.remove('drop-zone-valid', 'drop-zone-invalid');
+        });
+
+        slotElement.addEventListener('drop', (e) => {
+            e.preventDefault();
+
+            if (this.draggedDomino !== null) {
+                const slotId = parseInt(slotElement.dataset.slotId);
+                this.handleDominoDrop(this.draggedDomino, slotId);
+            }
+
+            slotElement.classList.remove('drop-zone-valid', 'drop-zone-invalid');
+        });
+    }
+
+    handleDominoDrop(dominoIndex, slotId) {
+        const domino = this.dominoes[dominoIndex];
+        const slot = this.board.slots[slotId];
+
+        // Check if slot is empty and orientations match
+        if (slot.domino === null && domino.getOrientation() === slot.orientation) {
+            slot.domino = domino;
+            this.selectedDomino = null;
+
+            // Remove any previous selections
+            document.querySelectorAll('.domino.selected').forEach(el => el.classList.remove('selected'));
+
+            this.renderBoard();
+            this.renderDominoes();
+            this.updateStatus();
+            this.checkWinCondition();
+        } else if (slot.domino !== null) {
+            this.updateStatus('❌ Slot is already occupied!');
+        } else {
+            this.updateStatus(`❌ Domino orientation doesn't match slot! Rotate the domino to ${slot.orientation}.`);
+        }
     }
 
     isPuzzleSolvable() {
