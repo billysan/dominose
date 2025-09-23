@@ -539,21 +539,22 @@ class PipsGame {
             // Place selected domino in slot
             const domino = this.dominoes[this.selectedDomino];
 
-            // Check if domino orientation matches slot orientation
-            if (domino.getOrientation() === slot.orientation) {
-                slot.domino = domino;
-                this.selectedDomino = null;
-
-                // Remove selection
-                document.querySelectorAll('.domino.selected').forEach(el => el.classList.remove('selected'));
-
-                this.renderBoard();
-                this.renderDominoes();
-                this.updateStatus();
-                this.checkWinCondition();
-            } else {
-                this.updateStatus(`❌ Domino orientation doesn't match slot! Rotate the domino to ${slot.orientation}.`);
+            // Automatically adjust domino rotation to match slot orientation
+            const targetOrientation = slot.orientation;
+            while (domino.getOrientation() !== targetOrientation) {
+                domino.rotate();
             }
+
+            slot.domino = domino;
+            this.selectedDomino = null;
+
+            // Remove selection
+            document.querySelectorAll('.domino.selected').forEach(el => el.classList.remove('selected'));
+
+            this.renderBoard();
+            this.renderDominoes();
+            this.updateStatus();
+            this.checkWinCondition();
         }
     }
 
@@ -840,12 +841,12 @@ class PipsGame {
     updateDropZones() {
         if (this.draggedDomino === null) return;
 
-        const domino = this.dominoes[this.draggedDomino];
         document.querySelectorAll('.slot').forEach(slot => {
             const slotId = parseInt(slot.dataset.slotId);
             const slotData = this.board.slots[slotId];
 
-            if (slotData.domino === null && domino.getOrientation() === slotData.orientation) {
+            // Only check if slot is empty - orientation will be adjusted automatically
+            if (slotData.domino === null) {
                 slot.classList.add('drop-zone-valid');
                 slot.classList.remove('drop-zone-invalid');
             } else {
@@ -860,12 +861,11 @@ class PipsGame {
             e.preventDefault(); // Allow drop
 
             if (this.draggedDomino !== null) {
-                const domino = this.dominoes[this.draggedDomino];
                 const slotId = parseInt(slotElement.dataset.slotId);
                 const slot = this.board.slots[slotId];
 
-                // Check if domino can be placed here
-                if (slot.domino === null && domino.getOrientation() === slot.orientation) {
+                // Only check if slot is empty - orientation will be adjusted automatically
+                if (slot.domino === null) {
                     slotElement.classList.add('drop-zone-valid');
                     slotElement.classList.remove('drop-zone-invalid');
                 } else {
@@ -895,8 +895,14 @@ class PipsGame {
         const domino = this.dominoes[dominoIndex];
         const slot = this.board.slots[slotId];
 
-        // Check if slot is empty and orientations match
-        if (slot.domino === null && domino.getOrientation() === slot.orientation) {
+        // Check if slot is empty
+        if (slot.domino === null) {
+            // Automatically adjust domino rotation to match slot orientation
+            const targetOrientation = slot.orientation;
+            while (domino.getOrientation() !== targetOrientation) {
+                domino.rotate();
+            }
+
             slot.domino = domino;
             this.selectedDomino = null;
 
@@ -907,10 +913,8 @@ class PipsGame {
             this.renderDominoes();
             this.updateStatus();
             this.checkWinCondition();
-        } else if (slot.domino !== null) {
-            this.updateStatus('❌ Slot is already occupied!');
         } else {
-            this.updateStatus(`❌ Domino orientation doesn't match slot! Rotate the domino to ${slot.orientation}.`);
+            this.updateStatus('❌ Slot is already occupied!');
         }
     }
 
