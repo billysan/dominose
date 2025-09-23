@@ -46,6 +46,7 @@ class PipsGame {
         this.selectedSlot = null;
         this.draggedDomino = null;
         this.isDragging = false;
+        this.dragClone = null;
 
         this.generateNewPuzzle();
         this.init();
@@ -452,6 +453,7 @@ class PipsGame {
             // Make dominoes draggable
             dominoDiv.draggable = true;
             this.addDragListeners(dominoDiv);
+            this.addTouchListeners(dominoDiv);
         }
 
         return dominoDiv;
@@ -724,6 +726,132 @@ class PipsGame {
             document.querySelectorAll('.slot').forEach(slot => {
                 slot.classList.remove('drop-zone-valid', 'drop-zone-invalid');
             });
+        });
+    }
+
+    addTouchListeners(dominoElement) {
+        let touchStartTime = 0;
+        let touchMoved = false;
+        let startX = 0;
+        let startY = 0;
+
+        dominoElement.addEventListener('touchstart', (e) => {
+            touchStartTime = Date.now();
+            touchMoved = false;
+            const touch = e.touches[0];
+            startX = touch.clientX;
+            startY = touch.clientY;
+
+            // Prevent scrolling while touching domino
+            e.preventDefault();
+        }, { passive: false });
+
+        dominoElement.addEventListener('touchmove', (e) => {
+            const touch = e.touches[0];
+            const deltaX = Math.abs(touch.clientX - startX);
+            const deltaY = Math.abs(touch.clientY - startY);
+
+            // If moved more than 10px, it's a drag
+            if (deltaX > 10 || deltaY > 10) {
+                touchMoved = true;
+
+                // Start drag operation
+                if (!this.isDragging) {
+                    const dominoIndex = parseInt(dominoElement.dataset.dominoIndex);
+                    this.startTouchDrag(dominoIndex, dominoElement);
+                }
+
+                // Update drag position
+                this.updateTouchDrag(touch.clientX, touch.clientY);
+            }
+
+            e.preventDefault();
+        }, { passive: false });
+
+        dominoElement.addEventListener('touchend', (e) => {
+            if (this.isDragging) {
+                // Handle drop
+                const touch = e.changedTouches[0];
+                this.handleTouchDrop(touch.clientX, touch.clientY);
+            } else if (!touchMoved && Date.now() - touchStartTime < 300) {
+                // Short tap without movement - rotate domino
+                const dominoIndex = parseInt(dominoElement.dataset.dominoIndex);
+                this.dominoes[dominoIndex].rotate();
+                this.renderDominoes();
+            }
+
+            e.preventDefault();
+        }, { passive: false });
+    }
+
+    startTouchDrag(dominoIndex, dominoElement) {
+        this.draggedDomino = dominoIndex;
+        this.isDragging = true;
+        dominoElement.classList.add('dragging');
+
+        // Create a visual clone for dragging
+        this.dragClone = dominoElement.cloneNode(true);
+        this.dragClone.classList.add('drag-clone');
+        this.dragClone.style.position = 'fixed';
+        this.dragClone.style.pointerEvents = 'none';
+        this.dragClone.style.zIndex = '1000';
+        document.body.appendChild(this.dragClone);
+
+        // Highlight valid drop zones
+        this.updateDropZones();
+    }
+
+    updateTouchDrag(x, y) {
+        if (this.dragClone) {
+            this.dragClone.style.left = (x - 30) + 'px';
+            this.dragClone.style.top = (y - 30) + 'px';
+        }
+    }
+
+    handleTouchDrop(x, y) {
+        // Find the element under the touch point
+        const elementBelow = document.elementFromPoint(x, y);
+        const slotElement = elementBelow ? elementBelow.closest('.slot') : null;
+
+        if (slotElement && this.draggedDomino !== null) {
+            const slotId = parseInt(slotElement.dataset.slotId);
+            this.handleDominoDrop(this.draggedDomino, slotId);
+        }
+
+        // Clean up drag state
+        this.endTouchDrag();
+    }
+
+    endTouchDrag() {
+        if (this.dragClone) {
+            document.body.removeChild(this.dragClone);
+            this.dragClone = null;
+        }
+
+        document.querySelectorAll('.domino.dragging').forEach(el => el.classList.remove('dragging'));
+        document.querySelectorAll('.slot').forEach(slot => {
+            slot.classList.remove('drop-zone-valid', 'drop-zone-invalid');
+        });
+
+        this.draggedDomino = null;
+        this.isDragging = false;
+    }
+
+    updateDropZones() {
+        if (this.draggedDomino === null) return;
+
+        const domino = this.dominoes[this.draggedDomino];
+        document.querySelectorAll('.slot').forEach(slot => {
+            const slotId = parseInt(slot.dataset.slotId);
+            const slotData = this.board.slots[slotId];
+
+            if (slotData.domino === null && domino.getOrientation() === slotData.orientation) {
+                slot.classList.add('drop-zone-valid');
+                slot.classList.remove('drop-zone-invalid');
+            } else {
+                slot.classList.add('drop-zone-invalid');
+                slot.classList.remove('drop-zone-valid');
+            }
         });
     }
 
